@@ -3,8 +3,9 @@
   import { Deck, OrbitView } from "@deck.gl/core";
   import * as api from "../lib/api.js";
   import { formatNumber } from "../lib/format.js";
-  import { pointColor } from "../lib/palettes.js";
+  import { legendSwatch, pointColor, schemeFor } from "../lib/palettes.js";
   import { createQuery } from "../lib/query.js";
+  import { binPoints, niceStep } from "../lib/ocean3d/bins.js";
   import { ELEVATION_SOURCE } from "../lib/ocean3d/elevation.js";
   import { SCENE_SIZE } from "../lib/ocean3d/geometry.js";
   import { buildLayers, toPoints } from "../lib/ocean3d/layers.js";
@@ -34,14 +35,35 @@
   let seafloorOpacity = $state(1);
   let showWater = $state(true);
   let showBelow = $state(true);
+  let showRanges = $state(false);
   let maxExaggeration = $state(100);
+
+  let view = $state("points");
+  let shape = $state("square");
+  // Set from the size of the selection once the terrain is known.
+  let cellKm = $state(10);
+  let binMeters = $state(100);
+  let binOpacity = $state(0.9);
 
   let points = $derived(terrain ? toPoints(records, terrain) : []);
   let deepestRecord = $derived(points.reduce((deepest, point) => Math.max(deepest, point.depth), 0));
+  let rangeCount = $derived(points.reduce((sum, point) => sum + (point.range ? 1 : 0), 0));
   let belowCount = $derived(points.reduce((sum, point) => sum + (point.belowSeafloor ? 1 : 0), 0));
   let maxDepth = $derived(terrain ? Math.max(-terrain.minElevation, deepestRecord, 1) : 1);
   let withoutDepth = $derived(
     totalMatching != null && totalWithDepth != null ? Math.max(0, totalMatching - totalWithDepth) : 0,
+  );
+  // Cleared or half-typed fields fall back to the last sensible size.
+  let binOptions = $derived({
+    shape,
+    cellMeters: (Number(cellKm) > 0 ? Number(cellKm) : 1) * 1000,
+    depthMeters: Number(binMeters) > 0 ? Number(binMeters) : 1,
+  });
+  let palette = $derived(schemeFor(scene.scale).colors.map((hex) => [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16))));
+  let bins = $derived(
+    view === "bins" && terrain
+      ? binPoints(points, { ...binOptions, unitsPerMeter: terrain.projection.unitsPerMeter, palette })
+      : null,
   );
   let color = $derived.by(() => {
     const hex = pointColor(scene.scale);
@@ -103,6 +125,14 @@
   }
 
   function tooltip({ object, layer }) {
+    if (layer?.id === "bins" && object) {
+      const taxa = object.taxa === 1 ? "1 taxon" : `${formatNumber(object.taxa)} taxa`;
+      const records = object.count === 1 ? "1 record" : `${formatNumber(object.count)} records`;
+      return {
+        text: `${records} · ${taxa}\nDepth ${formatNumber(object.from)}–${formatNumber(object.to)} m`,
+        className: "scene-tooltip",
+      };
+    }
     if (!layer?.id.startsWith("records") || !object) return null;
     const { record, depth, belowSeafloor } = object;
     const lines = [record.scientificName || "Unnamed record", `Depth ${formatNumber(depth)} m`];
@@ -119,7 +149,21 @@
   $effect(() => {
     if (!deck || !terrain) return;
     deck.setProps({
-      layers: buildLayers({ terrain, points, maxDepth, exaggeration, seafloorOpacity, showWater, showBelow, color }),
+      layers: buildLayers({
+        terrain,
+        points,
+        maxDepth,
+        exaggeration,
+        seafloorOpacity,
+        showWater,
+        showBelow,
+        showRanges,
+        color,
+        view,
+        bins,
+        binOptions,
+        binOpacity,
+      }),
     });
   });
 
@@ -155,6 +199,10 @@
       const relief = Math.max(maxElevation - minElevation, -minElevation, 1) * projection.unitsPerMeter;
       exaggeration = Math.max(1, Math.min(2000, Math.round(TARGET_DEPTH / Math.max(relief, 1e-6))));
       maxExaggeration = Math.max(20, exaggeration * 4);
+      // About 30 cells across and 15 slices deep to start with.
+      const extentKm = Math.max(projection.widthM, projection.heightM) / 1000;
+      cellKm = niceStep(extentKm / 30);
+      binMeters = niceStep(Math.max(-minElevation, 10) / 15);
       frameScene();
     } catch (error) {
       if (abort.signal.aborted) return;
@@ -214,6 +262,45 @@
     {/if}
 
     {#if terrain}
+      <div class="segments" role="group" aria-label="Show records as">
+        <button type="button" class:active={view === "points"} aria-pressed={view === "points"} onclick={() => (view = "points")}>Points</button>
+        <button type="button" class:active={view === "bins"} aria-pressed={view === "bins"} onclick={() => (view = "bins")}>Bins</button>
+      </div>
+      {#if view === "bins"}
+        <div class="segments" role="group" aria-label="Cell shape">
+          <button type="button" class:active={shape === "square"} aria-pressed={shape === "square"} onclick={() => (shape = "square")}>Squares</button>
+          <button type="button" class:active={shape === "hexagon"} aria-pressed={shape === "hexagon"} onclick={() => (shape = "hexagon")}>Hexagons</button>
+        </div>
+        <div class="pair">
+          <label>Cell width (km)
+            <input type="number" min="0" step="any" bind:value={cellKm} />
+          </label>
+          <label>Depth slice (m)
+            <input type="number" min="0" step="any" bind:value={binMeters} />
+          </label>
+        </div>
+        <label>
+          <span class="opacity-head"><span>Bin opacity</span><span>{Math.round(binOpacity * 100)}%</span></span>
+          <input
+            class="opacity-slider"
+            type="range"
+            min="0.2"
+            max="1"
+            step="0.05"
+            bind:value={binOpacity}
+            style:--slider-progress={`${((binOpacity - 0.2) / 0.8) * 100}%`}
+          />
+        </label>
+        {#if bins && bins.max > 0}
+          <div class="bin-legend">
+            <div class="legend-bar">
+              {#each palette as rgb}<i style:background={`rgb(${rgb.join(",")})`}></i>{/each}
+            </div>
+            <div class="legend-labels"><span>1</span><span>{formatNumber(bins.max)} records per bin</span></div>
+            <p class="muted">{formatNumber(bins.list.length)} bins from {formatNumber(points.length)} loaded records. Colour is on a log scale.</p>
+          </div>
+        {/if}
+      {/if}
       <label>
         <span class="opacity-head"><span>Vertical exaggeration</span><span>{exaggeration}×</span></span>
         <input
@@ -239,7 +326,25 @@
         />
       </label>
       <label class="check"><input type="checkbox" bind:checked={showWater} /> Water surface</label>
-      {#if belowCount > 0}
+      {#if view === "points"}
+        <label class="check">
+          <input type="checkbox" bind:checked={showRanges} disabled={rangeCount === 0} /> Depth ranges
+        </label>
+        {#if showRanges || rangeCount === 0}
+          <p class="muted">
+            {rangeCount === 0
+              ? "None of the loaded records report a minimum and maximum depth."
+              : `Lines show the minimum to maximum depth for ${formatNumber(rangeCount)} of ${formatNumber(points.length)} records.`}
+          </p>
+        {/if}
+      {/if}
+      {#if belowCount > 0 && view === "bins"}
+        <p class="muted">
+          {formatNumber(belowCount)} records are deeper than the modelled seafloor, so some bins may be hidden. Lower the
+          seafloor opacity to see them.
+        </p>
+      {/if}
+      {#if belowCount > 0 && view === "points"}
         <label class="check"><input type="checkbox" bind:checked={showBelow} /> Records below the seafloor</label>
         <p class="muted">
           Open circles: {formatNumber(belowCount)} records deeper than the modelled seafloor, often because it is too
@@ -291,6 +396,22 @@
   .scene-panel .opacity-head { margin: 0; }
 
   .scene-help { margin-top: auto !important; }
+
+  .segments { display: flex; }
+
+  .segments button {
+    flex: 1;
+    justify-content: center;
+    border-radius: 0;
+  }
+
+  .segments button:first-child { border-radius: 4px 0 0 4px; }
+
+  .segments button:last-child { border-radius: 0 4px 4px 0; margin-left: -1px; }
+
+  .segments button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .bin-legend { display: grid; gap: 3px; }
 
   .scene-canvas {
     position: relative;
