@@ -2,7 +2,8 @@
   import { config } from "../lib/config.js";
   import { formatNumber, validEmails } from "../lib/format.js";
   import { legendSwatch, schemeFor } from "../lib/palettes.js";
-  import { app, describe, loadCriteria, removeLayer, startDownload, togglePoints, viewData } from "../lib/state.svelte.js";
+  import { wktToPolygon } from "../lib/query.js";
+  import { app, describe, loadCriteria, open3d, removeLayer, startDownload, togglePoints, viewData } from "../lib/state.svelte.js";
 
   let editingId = $derived(app.downloadLayerId);
 </script>
@@ -39,6 +40,9 @@
       <div class="actions">
         <button type="button" onclick={() => togglePoints(layer)}>{layer.pointsMode ? "Grid" : "Points"}</button>
         <button type="button" onclick={() => viewData(layer)}>Data</button>
+        {#if wktToPolygon(layer.geometry)}
+          <button type="button" onclick={() => open3d(layer)}>3D</button>
+        {/if}
         <button type="button" onclick={() => loadCriteria(layer)}>Edit</button>
         <button type="button" onclick={() => (app.downloadLayerId = layer.id)}>Download</button>
         <button type="button" onclick={() => removeLayer(layer.id)}>Delete</button>

@@ -383,6 +383,28 @@ input[type="text"], input[type="email"], input[type="number"], select, textarea 
   padding: 8px;
 }
 
+.view-3d {
+  position: absolute;
+  top: 12px;
+  left: var(--offset);
+  z-index: 1;
+  padding: 8px 14px;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
+}
+
+.scene-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  margin: 0;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  background: #eef3f6;
+}
+
 .toast {
   position: absolute;
   top: 12px;

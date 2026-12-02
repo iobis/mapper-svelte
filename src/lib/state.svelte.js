@@ -12,6 +12,7 @@ import {
   hasFilters,
   layerFieldsFromCriteria,
   polygonToWkt,
+  wktToPolygon,
 } from "./query.js";
 
 let mapBounds = null;
@@ -78,6 +79,8 @@ export const app = $state({
   view: "filters",
   mapMode: true,
   drawing: false,
+  // The selection open in the 3D view, or null while the map is showing.
+  scene: null,
   toast: "",
   email: "",
   downloadExtensions: { MeasurementOrFact: false, DNADerivedData: false },
@@ -241,6 +244,26 @@ export async function viewData(layer) {
 
 export function showMap() {
   app.mapMode = true;
+}
+
+export function open3d(layer) {
+  const polygon = wktToPolygon(layer.geometry);
+  if (!polygon) {
+    toast("The 3D view needs a single polygon");
+    return;
+  }
+  app.drawing = false;
+  app.scene = {
+    ring: polygon.coordinates[0],
+    // A copy, so later filter edits do not change an open scene.
+    criteria: $state.snapshot(criteriaFromLayer(layer)),
+    title: describe({ ...layer, geometry: null }).join(" · "),
+    scale: layer.scale,
+  };
+}
+
+export function close3d() {
+  app.scene = null;
 }
 
 async function attachDatasetTitles(token) {

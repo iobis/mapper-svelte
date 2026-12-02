@@ -95,6 +95,10 @@ export function occurrences(criteria, createQuery) {
   return getJson(`${config.api}occurrence?${createQuery(criteria)}`);
 }
 
+export function occurrenceFields(query, fields, signal) {
+  return getJson(`${config.api}occurrence?${query}&fields=${fields.join(",")}`, { signal });
+}
+
 export function checklist(criteria, createQuery) {
   return getJson(`${config.api}checklist?${createQuery(criteria)}`);
 }

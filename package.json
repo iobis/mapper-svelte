@@ -14,6 +14,10 @@
     "vite": "^8.3.6"
   },
   "dependencies": {
+    "@deck.gl/core": "^9.4.2",
+    "@deck.gl/layers": "^9.4.2",
+    "@deck.gl/mesh-layers": "^9.4.2",
+    "earcut": "^3.2.4",
     "maplibre-gl": "^6.16.0",
     "terra-draw": "^1.39.0",
     "terra-draw-maplibre-gl-adapter": "^1.5.0"

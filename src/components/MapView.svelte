@@ -9,8 +9,15 @@
   import { fillColorExpression, legendSwatch, pointColor, schemeFor, LEGEND_LABELS } from "../lib/palettes.js";
   import { popupNode } from "../lib/popup.js";
   import { cellsPerTile, encodeGeohash, gridPrecision } from "../lib/grid.js";
-  import { createQuery, criteriaFromLayer, describe, polygonToWkt, wktToPolygon } from "../lib/query.js";
-  import { app, setMapBoundsGetter, toast } from "../lib/state.svelte.js";
+  import {
+    createQuery,
+    criteriaFromLayer,
+    describe,
+    layerFieldsFromCriteria,
+    polygonToWkt,
+    wktToPolygon,
+  } from "../lib/query.js";
+  import { app, open3d, setMapBoundsGetter, toast } from "../lib/state.svelte.js";
 
   // Served from public/ so Vite does not inject its client into the worker.
   setWorkerUrl(`${import.meta.env.BASE_URL}maplibre-gl-worker.mjs`);
@@ -347,6 +354,11 @@
 <div class="map-frame">
   <div class="map" bind:this={container}></div>
 </div>
+{#if app.criteria.wkt && !app.drawing}
+  <button type="button" class="primary view-3d" onclick={() => open3d(layerFieldsFromCriteria(app.criteria))}>
+    View in 3D
+  </button>
+{/if}
 <div class="map-ui">
   {#if app.drawing}
     <p class="draw-hint">Click to add corners, then click the first point to close. Esc cancels.</p>
