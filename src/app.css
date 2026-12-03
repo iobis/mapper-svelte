@@ -695,3 +695,15 @@ th, td {
 .maplibregl-popup-content { font-family: "Open Sans", sans-serif; font-size: 12px; }
 
 .maplibregl-ctrl-top-right { top: 8px; }
+
+.maplibregl-ctrl-group button.maplibregl-ctrl-draw {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #333;
+}
+
+.maplibregl-ctrl-group button.maplibregl-ctrl-draw.active {
+  background-color: var(--accent);
+  color: #fff;
+}

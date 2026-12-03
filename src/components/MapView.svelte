@@ -18,10 +18,46 @@
   let container;
   let map;
   let draw;
+  let drawControl;
   let mapReady = $state(false);
   let suppressClicksUntil = 0;
   const tileUrls = new Map();
   const hoverBound = new Set();
+
+  const polygonIcon = `<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 2.6 16.8 7.1 14.5 16.4H5.5L3.2 7.1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+
+  class DrawControl {
+    onAdd() {
+      this.container = document.createElement("div");
+      this.container.className = "maplibregl-ctrl maplibregl-ctrl-group";
+      this.button = document.createElement("button");
+      this.button.type = "button";
+      this.button.className = "maplibregl-ctrl-draw";
+      this.button.innerHTML = polygonIcon;
+      this.button.addEventListener("click", (event) => {
+        event.preventDefault();
+        app.drawing = !app.drawing;
+      });
+      this.container.appendChild(this.button);
+      this.setActive(app.drawing);
+      return this.container;
+    }
+
+    setActive(active) {
+      if (!this.button) return;
+      this.button.classList.toggle("active", active);
+      const label = active ? "Cancel drawing" : "Draw polygon";
+      this.button.title = label;
+      this.button.setAttribute("aria-label", label);
+      this.button.setAttribute("aria-pressed", String(active));
+    }
+
+    onRemove() {
+      this.container?.remove();
+      this.button = null;
+      this.container = null;
+    }
+  }
 
   const renderStyles = {
     pointColor: "#5D757E",
@@ -247,6 +283,7 @@
 
   $effect(() => {
     if (!mapReady || !draw) return;
+    drawControl?.setActive(app.drawing);
     if (app.drawing) {
       if (draw.getMode() !== "polygon") draw.setMode("polygon");
     } else if (draw.getMode() === "polygon") {
@@ -265,6 +302,8 @@
     });
     map.addControl(new NavigationControl({ showCompass: false }), "top-right");
     map.addControl(new GlobeControl(), "top-right");
+    drawControl = new DrawControl();
+    map.addControl(drawControl, "top-right");
 
     map.on("load", () => {
       draw = new TerraDraw({
